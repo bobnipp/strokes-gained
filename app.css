@@ -208,3 +208,20 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
 .sbox-cats .kicker{font-size:9px}
 .sbox-cats b{font:800 14px/1 var(--font-heading);font-variant-numeric:tabular-nums}
 .tile .xtag{align-self:flex-start;margin-top:6px;font:700 11px/1 var(--font-body);padding:4px 6px;border:1px solid currentColor}
+
+/* Home menu: hamburger top-left, drawer slides in from the left */
+.burger{width:44px;height:44px;margin-left:-12px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;padding:0;color:var(--color-text)}
+.burger:hover,.drawer-x:hover{color:var(--color-accent-700)}
+.bar .syncdot{position:static;margin-right:-12px}
+.drawer-bg{position:absolute;inset:0;z-index:6;background:color-mix(in srgb,var(--color-text) 45%,transparent);animation:drawerfade .24s ease-out}
+.drawer{position:absolute;top:0;bottom:0;left:0;width:min(300px,82%);background:var(--color-bg);border-right:2px solid var(--color-text);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);animation:drawerin .24s cubic-bezier(.2,.8,.2,1)}
+.drawer-head{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 18px;flex:none}
+.drawer-x{width:44px;height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;padding:0;color:var(--color-text)}
+.drawer .menu-row{height:56px;font-size:15px}
+.drawer-bg.out{animation:drawerfadeout .2s ease-in forwards}
+.drawer-bg.out .drawer{animation:drawerout .2s ease-in forwards}
+@keyframes drawerin{from{transform:translateX(-100%)}to{transform:none}}
+@keyframes drawerfade{from{opacity:0}to{opacity:1}}
+@keyframes drawerout{to{transform:translateX(-100%)}}
+@keyframes drawerfadeout{to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.drawer,.drawer-bg{animation:none}}

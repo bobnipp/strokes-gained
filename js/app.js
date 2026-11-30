@@ -195,19 +195,16 @@ function home() {
       <span class="trend-more">See progress ›</span>
     </button>`;
   }
-  return `<div class="scroll">
-    <div class="head rule-b" style="padding-top:14px;position:relative"><span class="kicker">Baseline · ${esc(baseLbl())}</span><h1 class="h1 xl">Strokes gained</h1>
-      <button class="syncdot ${['ok', 'syncing'].includes(S.sync.state) ? 'ok' : 'bad'}${S.sync.state === 'syncing' ? ' busy' : ''}" data-a="go"${V('sync')} aria-label="Sync: ${esc(syncTxt())}" title="${esc(syncTxt())}"><i></i></button></div>
+  const burger = `<button class="burger" data-a="openMenu" aria-label="Menu" aria-expanded="${S.menu ? 'true' : 'false'}"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M0 1h20M0 7h20M0 13h20" stroke="currentColor" stroke-width="2"/></svg></button>`;
+  const dot = `<button class="syncdot ${['ok', 'syncing'].includes(S.sync.state) ? 'ok' : 'bad'}${S.sync.state === 'syncing' ? ' busy' : ''}" data-a="go"${V('sync')} aria-label="Sync: ${esc(syncTxt())}" title="${esc(syncTxt())}"><i></i></button>`;
+  return `${bar(burger, dot)}<div class="scroll">
+    <div class="head rule-b"><span class="kicker">Baseline · ${esc(baseLbl())}</span><h1 class="h1 xl">Strokes gained</h1></div>
     ${top}
     ${trend}
     <div class="pad kicker" style="padding-bottom:8px">Past rounds</div>
     <div class="rule">${rows || `<p class="body pad meta">No saved rounds yet.</p>`}</div>
-    <div style="flex:1;min-height:24px"></div>
-    <div class="menu">
-      ${S.update ? '<button class="menu-row" data-a="reload"><span>Update ready</span><span class="m neg">Tap to reload</span></button>' : ''}
-      <button class="menu-row" data-a="go"${V('courses')}><span>Courses</span><span class="m">${shown().length} saved</span></button>
-      <button class="menu-row" data-a="go"${V('settings')}><span>Settings</span><span class="m">›</span></button>
-    </div>
+    ${S.update ? `<div style="flex:1;min-height:24px"></div>
+    <div class="menu"><button class="menu-row" data-a="reload"><span>Update ready</span><span class="m neg">Tap to reload</span></button></div>` : '<div style="min-height:24px"></div>'}
   </div>`;
 }
 
@@ -471,6 +468,14 @@ function syncScreen() {
 }
 
 function overlay() {
+  if (S.menu && S.screen === 'home') {
+    return `<div class="drawer-bg" data-a="closeMenu"><nav class="drawer" data-a="noop" aria-label="Menu">
+      <div class="drawer-head"><span class="kicker">Strokes Gained</span><button class="drawer-x" data-a="closeMenu" aria-label="Close menu"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="2"/></svg></button></div>
+      <div class="menu">
+        <button class="menu-row" data-a="go"${V('courses')}><span>Courses</span><span class="m">${shown().length} saved</span></button>
+        <button class="menu-row" data-a="go"${V('settings')}><span>Settings</span><span class="m">›</span></button>
+      </div></nav></div>`;
+  }
   if (S.sheet === 'end') {
     const a = active(); if (!a) return '';
     const st = stats(a);
@@ -504,7 +509,15 @@ const SAMPLE = { pars: [4, 5, 3, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4], y
 const A = {
   noop: () => false,
   reload: () => { location.reload(); return false; },
-  go: v => { if (v === 'sync') S.syncFrom = S.screen; if (v === 'newRound') S.nr = { ...S.nr, courseId: null, tee: null, date: today() }; if (!['round', 'editCard', 'roundDetails'].includes(v)) { S.editing = false; S.orig = null; } S.screen = v; S.err = ''; S.arm = null; if (v === 'home') kick(true); },
+  openMenu: () => { S.menu = true; S.sheet = null; S.pad = null; setTimeout(() => $.querySelector('.drawer .menu-row')?.focus()); },
+  closeMenu: () => {
+    const bg = $.querySelector('.drawer-bg'); S.menu = false;
+    if (!bg || matchMedia('(prefers-reduced-motion: reduce)').matches) { setTimeout(() => $.querySelector('.burger')?.focus()); return; }
+    bg.classList.add('out');
+    setTimeout(() => { if (!S.menu) { render(); $.querySelector('.burger')?.focus(); } }, 200);
+    return false;
+  },
+  go: v => { S.menu = false; if (v === 'sync') S.syncFrom = S.screen; if (v === 'newRound') S.nr = { ...S.nr, courseId: null, tee: null, date: today() }; if (!['round', 'editCard', 'roundDetails'].includes(v)) { S.editing = false; S.orig = null; } S.screen = v; S.err = ''; S.arm = null; if (v === 'home') kick(true); },
   editRound: () => { const r = viewed(); S.editing = true; S.orig = structuredClone(S.holes[r.id] || {}); S.arm = null; },
   editDone: () => { S.editing = false; S.orig = null; },
   srHole: i => { S.cur = i; S.draft = draftFor(viewed(), i); S.screen = 'editCard'; },
@@ -658,7 +671,7 @@ async function runSync() {
   } catch (e) { S.sync.state = 'error'; S.sync.error = e.message || String(e); soft(false); }
 }
 function soft(changed) {
-  if (S.screen === 'courseEdit' || S.pad || document.activeElement?.tagName === 'INPUT') return;
+  if (S.screen === 'courseEdit' || S.pad || S.menu || document.activeElement?.tagName === 'INPUT') return;
   if (changed || ['home', 'sync', 'settings'].includes(S.screen)) render();
 }
 
@@ -679,6 +692,7 @@ const IN = {
   nrCourse: v => { S.nr = { ...S.nr, courseId: v, tee: null }; render(); },
   email: v => { S.email = v; }
 };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.menu) A.closeMenu(); });
 $.addEventListener('input', e => { const f = IN[e.target.dataset.in]; if (f) f(e.target.value, e.target); });
 $.addEventListener('change', e => { if (e.target.dataset.in === 'import') { importFile(e.target.files[0]); e.target.value = ''; } });
 addEventListener('online', () => kick(true));
