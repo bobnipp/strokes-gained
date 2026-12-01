@@ -5,7 +5,7 @@ const FILES = [
   './', 'index.html', 'app.css', 'ds.css', 'config.js', 'manifest.webmanifest',
   'js/app.js', 'js/sg.js', 'js/db.js', 'js/sync.js',
   'baseline/broadie-2011-scratch-v1.json', 'baseline/handicap-levels-v1.json',
-  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'
+  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg'
 ];
 
 self.addEventListener('install', e => {
