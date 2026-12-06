@@ -236,3 +236,9 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
 /* Home trend card is no longer one big button: the chart's bars open rounds, "See progress" is its own button */
 .trend:hover,.trend:active{background:transparent}
 .trend .chart{display:block;width:100%;height:auto}
+
+/* Hole card: question labels (Tee shot, Approach from, …) read as section headings */
+.hf .q{padding-top:14px;gap:10px}
+.hf .q .lbl{align-items:baseline}
+.hf .q .lbl .kicker{font:800 13px/1.1 var(--font-heading);letter-spacing:.06em;color:var(--color-text)}
+.hf .q .hint{font-size:12px}

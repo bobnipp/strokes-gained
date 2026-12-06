@@ -301,7 +301,7 @@ function holeForm(h, d) {
   if (d.approach_result !== 'green') chip('short_game_shots', 'Short-game shots', [1, 2, 3], null, 'chips, pitches, bunker');
   if (d.putts > 0) step('first_putt_ft', 'First putt', 1, 'ft');
   chip('putts', 'Putts', [0, 1, 2, 3, 4], null, d.putts === 0 ? (d.approach_result === 'green' ? 'holed the approach' : 'holed from off the green') : '');
-  return rows.join('');
+  return `<div class="hf">${rows.join('')}</div>`;
 }
 
 // Score box: counted from the shots, with − / + for strokes the questions don't capture, charged to one category.
