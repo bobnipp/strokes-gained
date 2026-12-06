@@ -225,3 +225,14 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
 @keyframes drawerout{to{transform:translateX(-100%)}}
 @keyframes drawerfadeout{to{opacity:0}}
 @media (prefers-reduced-motion:reduce){.drawer,.drawer-bg{animation:none}}
+
+/* Bottom tabs: Home / Progress */
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);flex:none;border-top:2px solid var(--color-text);background:var(--color-bg)}
+.tab{height:58px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;font:600 11px/1 var(--font-body);letter-spacing:.04em;color:var(--color-neutral-700)}
+.tab+.tab{border-left:1px solid var(--color-divider)}
+.tab:hover{color:var(--color-text);background:var(--color-accent-100)}
+.tab.on{color:var(--color-accent-700);box-shadow:inset 0 3px 0 var(--color-accent)}
+
+/* Home trend card is no longer one big button: the chart's bars open rounds, "See progress" is its own button */
+.trend:hover,.trend:active{background:transparent}
+.trend .chart{display:block;width:100%;height:auto}

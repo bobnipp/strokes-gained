@@ -167,9 +167,40 @@ function strip(st, cur, buttons) {
   }).join('')}</div>`;
 }
 
+const burger = () => `<button class="burger" data-a="openMenu" aria-label="Menu" aria-expanded="${S.menu ? 'true' : 'false'}"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M0 1h20M0 7h20M0 13h20" stroke="currentColor" stroke-width="2"/></svg></button>`;
+// Bottom tabs on the two top-level screens.
+const TABS = [
+  ['home', 'Home', '<path d="M3 10.5 11 4l8 6.5V19h-5.5v-5h-5v5H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>'],
+  ['rounds', 'Rounds', '<path d="M3 5h16M3 11h16M3 17h16" fill="none" stroke="currentColor" stroke-width="2"/>'],
+  ['progress', 'Progress', '<path d="M3 19h16M5 15l4.5-4.5 3 3L18 8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 7h5v5" fill="none" stroke="currentColor" stroke-width="2"/>']
+];
+const tabbar = () => `<nav class="tabs" aria-label="Main">${TABS.map(([v, label, icon]) => `<button class="tab${S.screen === v ? ' on' : ''}" data-a="go"${V(v)}${S.screen === v ? ' aria-current="page"' : ''}><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${icon}</svg><span>${label}</span></button>`).join('')}</nav>`;
+
+// Bars for the last n rounds of a category, each with its 5-round running average (as on Progress).
+function progPts(hist, n, k) {
+  const win = hist.slice(-n), off = hist.length - win.length;
+  return win.map((x, i) => {
+    const gi = off + i, v = pv(x, k);
+    return { v, id: x.id, nine: x.nine, title: `${dfmt(x.date)} · ${x.course}${x.nine ? ' · 9 holes (×2)' : ''} · ${fmt1(v)}`, avg: gi >= 1 ? mean(hist.slice(Math.max(0, gi - 4), gi + 1).map(z => pv(z, k))) : null };
+  });
+}
+const legend = win => `<div class="legend" style="padding:0"><span><i style="background:var(--gain)"></i>Gained</span><span><i style="background:var(--color-accent)"></i>Lost</span><span><i style="height:3px;vertical-align:3px;background:var(--color-text)"></i>5-round avg</span>${win.some(x => x.nine) ? '<span><i class="nine-sw g"></i><i class="nine-sw l"></i>9 holes (×2)</span>' : ''}</div>`;
+
+function rounds() {
+  const past = S.rounds.filter(r => r.status === 'saved');
+  const rows = past.map(r => {
+    const st = stats(r);
+    return `<button class="list-row" data-a="viewRound"${V(r.id)}><span class="col" style="gap:3px"><span class="t">${esc(r.course_name)}</span><span class="m">${dfmt(r.played_on)}${rangeTxt(r)}${st.n < st.count ? ` · ${st.n} of ${st.count} holes` : ''}</span></span><span class="sc">${st.score}</span><span class="sg${neg(st.total)}">${fmt(st.total)}</span></button>`;
+  }).join('');
+  return `${bar(burger())}<div class="head rule-b"><span class="kicker">${plural(past.length, 'saved round')}</span><h1 class="h1 xl">Rounds</h1></div>
+  <div class="scroll">
+    ${past.length ? `<div class="list-row" style="padding-top:10px;padding-bottom:8px;cursor:default;border-bottom:1px solid var(--color-divider)"><span class="kicker">Course · date</span><span class="kicker">Score</span><span class="kicker">SG</span></div>${rows}` : `<p class="body pad meta">No saved rounds yet. Finish a round and it shows up here.</p>`}
+  </div>`;
+}
+
 // ---- screens
 function home() {
-  const a = active(), past = S.rounds.filter(r => r.status === 'saved');
+  const a = active();
   let top;
   if (a) {
     const st = stats(a);
@@ -178,31 +209,24 @@ function home() {
     ${cta('resume', st.n >= st.count ? 'Review round' : 'Resume · hole ' + (firstOpen(a) + 1))}
     <div class="links">${L('roundActive', 'Round summary', 'u')}${L('openEnd', 'End round', 'red')}</div>`;
   } else top = `<div class="pad">${cta('go', 'Start new round', 'inset', 'newRound')}</div>`;
-  const rows = past.map(r => {
-    const st = stats(r);
-    return `<button class="list-row" data-a="viewRound"${V(r.id)}><span class="col" style="gap:3px"><span class="t">${esc(r.course_name)}</span><span class="m">${dfmt(r.played_on)}${rangeTxt(r)}${st.n < st.count ? ` · ${st.n} of ${st.count} holes` : ''}</span></span><span class="sc">${st.score}</span><span class="sg${neg(st.total)}">${fmt(st.total)}</span></button>`;
-  }).join('');
   const hist = history();
   let trend = '';
   if (hist.length) {
     const win = hist.slice(-10), prev = hist.slice(-20, -10), avg = mean(win.map(x => x.total)), ch = change(win, prev, 'total');
     trend = `<div class="pad kicker" style="padding-bottom:8px;display:flex;justify-content:space-between"><span>Progress · last ${win.length} round${win.length === 1 ? '' : 's'}</span><span>vs ${esc(levelShort())} · per 18</span></div>
-    <button class="trend rule rule-b" data-a="go"${V('progress')}>
+    <div class="trend rule rule-b">
       <span class="trend-top"><span class="col"><span class="big${neg(avg)}" style="font-size:34px">${fmt1(avg)}</span><span class="meta">avg SG per round</span></span>
         ${ch ? `<span class="col" style="align-items:flex-end"><span class="delta">${arrow(ch.d)}</span><span class="meta">${ch.note}</span></span>` : ''}</span>
-      ${chart(win.map(x => ({ v: x.total, nine: x.nine })), { h: 56, axis: false })}
+      ${chart(progPts(hist, win.length, 'total'), { label: `Total SG per round, last ${win.length} rounds, average ${fmt1(avg)}` })}
+      ${legend(win)}
       <span class="trend-cats">${KEYS.map(k => { const a = mean(win.map(x => x.cats[k])), c = change(win, prev, k); return `<span class="col" style="gap:4px"><span class="kicker">${SHORT[k]}</span><span class="cv${neg(a)}">${fmt1(a)}</span><span class="m">${c ? arrow(c.d) : '—'}</span></span>`; }).join('')}</span>
-      <span class="trend-more">See progress ›</span>
-    </button>`;
+    </div>`;
   }
-  const burger = `<button class="burger" data-a="openMenu" aria-label="Menu" aria-expanded="${S.menu ? 'true' : 'false'}"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M0 1h20M0 7h20M0 13h20" stroke="currentColor" stroke-width="2"/></svg></button>`;
   const dot = `<button class="syncdot ${['ok', 'syncing'].includes(S.sync.state) ? 'ok' : 'bad'}${S.sync.state === 'syncing' ? ' busy' : ''}" data-a="go"${V('sync')} aria-label="Sync: ${esc(syncTxt())}" title="${esc(syncTxt())}"><i></i></button>`;
-  return `${bar(burger, dot)}<div class="scroll">
+  return `${bar(burger(), dot)}<div class="scroll">
     <div class="head rule-b"><span class="kicker">Baseline · ${esc(baseLbl())}</span><h1 class="h1 xl">Strokes gained</h1></div>
     ${top}
-    ${trend}
-    <div class="pad kicker" style="padding-bottom:8px">Past rounds</div>
-    <div class="rule">${rows || `<p class="body pad meta">No saved rounds yet.</p>`}</div>
+    ${trend || `<p class="body pad meta">Save a round to see your progress here.</p>`}
     ${S.update ? `<div style="flex:1;min-height:24px"></div>
     <div class="menu"><button class="menu-row" data-a="reload"><span>Update ready</span><span class="m neg">Tap to reload</span></button></div>` : '<div style="min-height:24px"></div>'}
   </div>`;
@@ -372,7 +396,7 @@ function round() {
   const ed = !isActive && S.editing;
   const right = isActive ? `<span class="meta" style="font-size:12px">vs ${esc(baseLbl())}</span>` : ed ? L('editDone', 'Done', 'u red') : L('editRound', 'Edit round', 'u');
   const fo = isActive ? firstOpen(r) : 0;
-  const fromP = !isActive && S.from === 'progress';
+  const fromP = !isActive && ['progress', 'rounds'].includes(S.from) ? S.from : null, fromLbl = fromP === 'rounds' ? 'Rounds' : 'Progress';
   const cell = (h, j) => {
     // Scorecard marks: eagle or better = double circle, birdie = circle, bogey = square, double bogey or worse = double square.
     const i = st.ix[j], d = h ? h.score - h.par : 0, cls = 'hs' + (h ? (d <= -2 ? ' mk-eagle' : d === -1 ? ' mk-birdie' : d === 1 ? ' mk-bogey' : d >= 2 ? ' mk-dbl' : '') : ' none');
@@ -384,7 +408,7 @@ function round() {
     const h = r.holes_snapshot[i], o = S.orig[i + 1], now = entry(r, i), a = o ? holeSG(B, h, o) : null, b = now ? holeSG(B, h, now) : null;
     return `Hole ${i + 1}: ${a ? a.score : '—'} → ${b ? b.score : '—'}${a && b ? ` (${fmt(b.total - a.total)} SG)` : ''}`;
   }) : [];
-  return `${bar(fromP ? L('go', '‹ Progress', '', 'progress') : homeL(), right)}
+  return `${bar(fromP ? L('go', '‹ ' + fromLbl, '', fromP) : homeL(), right)}
   <div class="scroll">
     <div class="head split"><div class="col"><span class="kicker">${esc(r.course_name)}${rangeTxt(r)} · ${st.score} (${toPar(st.score - st.par)})${st.n < st.count ? ' · thru ' + st.n : ''}</span><h1 class="h1">Where it went</h1></div><span class="big${neg(st.total)}" style="font-size:30px">${fmt(st.total)}</span></div>
     ${ed ? `<div class="editbar"><span class="col" style="gap:3px"><span class="kicker neg">Editing</span><span class="t">Tap a score to change that hole</span></span><button class="btn2 sm" data-a="go"${V('roundDetails')}>Date &amp; tees ›</button></div>` : ''}
@@ -399,19 +423,16 @@ function round() {
     <div class="notes">${notes.map(([l, t]) => `<div class="note"><span class="kicker">${l}</span><b>${esc(t)}</b></div>`).join('')}</div>
     <div style="flex:1;min-height:18px"></div>
   </div>
-  ${isActive ? `<div class="two"><button class="sheet-row" data-a="hole"${V(fo)}>‹ Hole ${fo + 1}</button>${cta('finish', 'Finish &amp; save')}</div>` : fromP ? cta('go', 'Back to progress', '', 'progress') : cta('go', 'Back to home', '', 'home')}`;
+  ${isActive ? `<div class="two"><button class="sheet-row" data-a="hole"${V(fo)}>‹ Hole ${fo + 1}</button>${cta('finish', 'Finish &amp; save')}</div>` : fromP ? cta('go', 'Back to ' + fromLbl.toLowerCase(), '', fromP) : cta('go', 'Back to home', '', 'home')}`;
 }
 
 function progress() {
   const hist = history(), P = S.prog, k = P.cat, LONG = { total: 'Total SG', ...NAME };
-  const head = kick => `${bar(homeL())}<div class="head rule-b"><span class="kicker">${kick}</span><h1 class="h1 xl">Progress</h1></div>`;
+  const head = kick => `${bar(burger())}<div class="head rule-b"><span class="kicker">${kick}</span><h1 class="h1 xl">Progress</h1></div>`;
   if (!hist.length) return `${head('Strokes gained over time')}<div class="scroll"><p class="body pad meta">Save a round to start tracking progress.</p></div>`;
-  const n = P.range === 'all' ? hist.length : +P.range, win = hist.slice(-n), prev = P.range === 'all' ? [] : hist.slice(-2 * n, -n), off = hist.length - win.length;
+  const n = P.range === 'all' ? hist.length : +P.range, win = hist.slice(-n), prev = P.range === 'all' ? [] : hist.slice(-2 * n, -n);
   const avg = mean(win.map(x => pv(x, k))), ch = change(win, prev, k), rl = `${win.length} round${win.length === 1 ? '' : 's'}`;
-  const pts = win.map((x, i) => {
-    const gi = off + i, v = pv(x, k);
-    return { v, id: x.id, nine: x.nine, title: `${dfmt(x.date)} · ${x.course}${x.nine ? ' · 9 holes (×2)' : ''} · ${fmt1(v)}`, avg: gi >= 1 ? mean(hist.slice(Math.max(0, gi - 4), gi + 1).map(z => pv(z, k))) : null };
-  });
+  const pts = progPts(hist, win.length, k);
   const rows = ['total', ...KEYS].map(key => {
     const a = mean(win.map(x => pv(x, key))), c = change(win, prev, key);
     return `<button class="list-row" style="grid-template-columns:1fr 60px 64px${key === k ? ';background:var(--color-neutral-200)' : ''}" data-a="progCat"${V(key)}><span class="t">${LONG[key]}</span><span class="sg${neg(a)}">${fmt1(a)}</span><span class="m" style="text-align:right;font-size:12px;font-weight:600">${c ? arrow(c.d) : '—'}</span></button>`;
@@ -468,7 +489,7 @@ function syncScreen() {
 }
 
 function overlay() {
-  if (S.menu && S.screen === 'home') {
+  if (S.menu && TAB_SCREENS.includes(S.screen)) {
     return `<div class="drawer-bg" data-a="closeMenu"><nav class="drawer" data-a="noop" aria-label="Menu">
       <div class="drawer-head"><span class="kicker">Strokes Gained</span><button class="drawer-x" data-a="closeMenu" aria-label="Close menu"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="2"/></svg></button></div>
       <div class="menu">
@@ -495,11 +516,12 @@ function overlay() {
   return '';
 }
 
-const SCREENS = { home, newRound, courses, courseEdit, card, hole, round, editCard, roundDetails, progress, settings, sync: syncScreen };
+const TAB_SCREENS = ['home', 'rounds', 'progress'];
+const SCREENS = { home, rounds, newRound, courses, courseEdit, card, hole, round, editCard, roundDetails, progress, settings, sync: syncScreen };
 function render() {
   if (['card', 'hole'].includes(S.screen) && !active()) S.screen = 'home';
   const key = S.screen + ':' + S.cur + ':' + S.viewId, sc = $.querySelector('.scroll'), top = sc && key === lastKey ? sc.scrollTop : 0;
-  $.innerHTML = SCREENS[S.screen]() + overlay();
+  $.innerHTML = SCREENS[S.screen]() + (TAB_SCREENS.includes(S.screen) ? tabbar() : '') + overlay();
   lastKey = key;
   const ns = $.querySelector('.scroll'); if (ns) ns.scrollTop = top;
 }
@@ -536,7 +558,7 @@ const A = {
   },
   resume: () => openHole(firstOpen(active())),
   roundActive: () => { S.viewId = null; S.from = null; S.screen = 'round'; },
-  viewRound: id => { S.from = S.screen === 'progress' ? 'progress' : null; S.viewId = id; S.screen = 'round'; S.arm = null; S.editing = false; S.orig = null; },
+  viewRound: id => { S.from = ['progress', 'rounds'].includes(S.screen) ? S.screen : null; S.viewId = id; S.screen = 'round'; S.arm = null; S.editing = false; S.orig = null; },
   extra: n => {
     const h = draftHole(), c = holeSG(B, h, S.draft);
     if (n < 0 && c.score <= 1) return;
