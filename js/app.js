@@ -464,7 +464,8 @@ function settings() {
     ${sec('Your data', [
       `<button class="menu-row" data-a="go"${V('sync')}><span>Sync</span><span class="m${['ok', 'syncing'].includes(S.sync.state) ? '' : ' neg'}">${syncTxt()} ›</span></button>`,
       `<button class="menu-row" data-a="exportData"><span>Export backup</span><span class="m">JSON file</span></button>`,
-      `<label class="menu-row"><span>Import backup</span><span class="m">Adds newer records</span><input type="file" accept="application/json,.json" data-in="import" hidden></label>`])}
+      `<label class="menu-row"><span>Import backup</span><span class="m">Adds newer records</span><input type="file" accept="application/json,.json" data-in="import" hidden></label>`,
+      `<label class="menu-row"><span>Import courses</span><span class="m">Skips ones already added</span><input type="file" accept="application/json,.json" data-in="importCourses" hidden></label>`])}
     <p class="body pad meta" style="font-size:12px;padding-top:10px">${sync.enabled() ? 'Sync keeps your rounds on the server. A backup file is an extra copy you control.' : 'Until sync is set up, rounds live only on this phone. Export a backup now and then.'}</p>
     ${sec('Strokes gained', [
       `<div class="q" style="border-bottom:0"><div class="lbl"><span class="t" style="font:600 13px var(--font-body)">Compare against</span><span class="hint">a typical round · est.</span></div>${opts('setLevel', S.level, Object.keys(LEVELS.levels), Object.values(LEVELS.levels).map(l => l.label.replace(' handicap', ' hcp')))}<span class="meta" style="font-size:12px">0 means you played like a typical ${esc(LEVELS.levels[S.level].label.toLowerCase())} golfer${S.level === 'scratch' ? '' : `, about ${LEVELS.levels[S.level].strokes_per_18} strokes per 18 behind scratch`}. Every round recalculates.</span></div>`])}
@@ -678,6 +679,49 @@ async function importFile(f) {
   } catch (e) { alert('Import failed: ' + e.message); }
 }
 
+// Course-only import: { "courses": [{ "name", "tees": [{ "name", "holes": [{ "par", "yds" }] x18 }] }] } (a bare array also works).
+// Same checks as saving a course by hand. A course whose name is already in the list (hidden ones included) is skipped, never
+// overwritten, since courses are shared. Ids in the file are ignored: each new course gets its own.
+async function importCourses(f) {
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()), list = Array.isArray(d) ? d : d && d.courses;
+    if (!Array.isArray(list)) throw new Error('No "courses" list in this file.');
+    const names = new Set(S.courses.map(c => c.name.trim().toLowerCase()));
+    const me = shared() ? nameOf(S.sync.email) : null, added = [], skipped = [], bad = [];
+    for (const [k, c] of list.entries()) {
+      const name = String(c?.name ?? '').trim(), label = name || `Course ${k + 1}`;
+      const err = courseProblem(name, c?.tees);
+      if (err) { bad.push(`${label}: ${err}`); continue; }
+      if (names.has(name.toLowerCase())) { skipped.push(name); continue; }
+      names.add(name.toLowerCase());
+      await db.put('courses', { id: db.uuid(), name, deleted_at: null, ...(me ? { added_by: me } : {}),
+        tees: c.tees.map(t => ({ name: String(t.name).trim(), holes: t.holes.map(h => ({ par: +h.par, yds: +h.yds })) })) });
+      added.push(name);
+    }
+    await reload(); render(); kick(true);
+    const lines = [`Added ${plural(added.length, 'course')}.`];
+    if (skipped.length) lines.push(`\nAlready in your list, skipped (${skipped.length}):\n${skipped.join('\n')}`);
+    if (bad.length) lines.push(`\nNot imported (${bad.length}):\n${bad.join('\n')}`);
+    alert(lines.join('\n'));
+  } catch (e) { alert('Course import failed: ' + e.message); }
+}
+function courseProblem(name, tees) {
+  if (!name) return 'needs a name';
+  if (!Array.isArray(tees) || !tees.length) return 'needs at least one tee set';
+  const seen = new Set();
+  for (const t of tees) {
+    const tn = String(t?.name ?? '').trim();
+    if (!tn) return 'a tee set has no name';
+    if (seen.has(tn.toLowerCase())) return `tee set "${tn}" is listed twice`;
+    seen.add(tn.toLowerCase());
+    if (!Array.isArray(t.holes) || t.holes.length !== 18) return `${tn} tees need 18 holes`;
+    const i = t.holes.findIndex(h => ![3, 4, 5].includes(+h?.par) || !(+h?.yds >= 50 && +h?.yds <= 700));
+    if (i >= 0) return `${tn} tees, hole ${i + 1}: par must be 3, 4 or 5 and yardage 50–700`;
+  }
+  return '';
+}
+
 // ---- sync scheduling
 function kick(now) { clearTimeout(syncTimer); syncTimer = setTimeout(runSync, now ? 0 : 2500); }
 async function runSync() {
@@ -716,7 +760,11 @@ const IN = {
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.menu) A.closeMenu(); });
 $.addEventListener('input', e => { const f = IN[e.target.dataset.in]; if (f) f(e.target.value, e.target); });
-$.addEventListener('change', e => { if (e.target.dataset.in === 'import') { importFile(e.target.files[0]); e.target.value = ''; } });
+$.addEventListener('change', e => {
+  const k = e.target.dataset.in;
+  if (k === 'import') { importFile(e.target.files[0]); e.target.value = ''; }
+  if (k === 'importCourses') { importCourses(e.target.files[0]); e.target.value = ''; }
+});
 addEventListener('online', () => kick(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(true); });
 db.onChange(() => kick());
